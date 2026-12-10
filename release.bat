@@ -17,20 +17,6 @@ if not exist dash (
     )
 )
 
-if exist dash\src\main.c (
-    if not exist dash\CMakeLists.txt (
-        echo Applying Windows native builds patch...
-        cd dash
-        git apply --ignore-whitespace ..\patches\0001-Windows-native-builds.patch
-        if errorlevel 1 (
-            echo Failed to apply patch
-            cd ..
-            exit /b 1
-        )
-        cd ..
-    )
-)
-
 if not exist auto-win-msvc (
     if exist ..\auto-win-msvc\CMakeLists.txt (
         echo Using local ..\auto-win-msvc repository...
@@ -45,7 +31,11 @@ cmake -B %BUILD_DIR% -S . -DCMAKE_BUILD_TYPE=Release
 if errorlevel 1 exit /b 1
 
 echo Compiling DASH Release...
-cmake --build %BUILD_DIR% --config Release
+cmake --build %BUILD_DIR% --config Release -j4
+if errorlevel 1 exit /b 1
+
+echo Running CTest suite...
+ctest --test-dir %BUILD_DIR% -C Release --output-on-failure
 if errorlevel 1 exit /b 1
 
 echo Packaging with CPack...

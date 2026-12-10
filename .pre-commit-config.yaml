@@ -22,6 +22,20 @@ repos:
       - id: check-case-conflict
       - id: check-merge-conflict
       - id: end-of-file-fixer
-        exclude: '(?i)(\.(cmd|bat|patch|diff)$)'
+        exclude: '(?i)(\.(cmd|bat)$)'
       - id: trailing-whitespace
-        exclude: '(?i)(\.(cmd|bat|patch|diff)$)'
+        exclude: '(?i)(\.(cmd|bat)$)'
+
+  - repo: local
+    hooks:
+      - id: forbid-patch-diff-files
+        name: Prohibit *.patch and *.diff files
+        language: fail
+        entry: Patch/diff files are prohibited; use out-of-tree cdd-c-transform and GenerateDashHeaders.cmake
+        files: '(?i)\.(patch|diff)$'
+
+      - id: forbid-git-apply-and-patch-command
+        name: Prohibit git apply and PATCH_COMMAND
+        language: pygrep
+        entry: '(git\s+apply|PATCH_COMMAND)'
+        exclude: '^\.pre-commit-config\.yaml$'

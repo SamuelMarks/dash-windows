@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: SamuelMarks/auto-win-msvc
-          ref: master
+          ref: 7c663269c7d511fc4a0f3e33bd6a20d6fde66a55
           path: auto-win-msvc
 
       - name: Checkout dash
@@ -42,11 +42,6 @@ jobs:
           repository: SamuelMarks/dash
           ref: ${{ github.event.inputs.version || 'v0.5.13.5' }}
           path: dash
-
-      - name: Apply Windows Build Patch
-        working-directory: dash
-        run: |
-          git apply --ignore-whitespace ../patches/0001-Windows-native-builds.patch
 
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
@@ -65,7 +60,7 @@ jobs:
         shell: cmd
         run: |
           ctest --test-dir build -C Release --output-on-failure
-          build\dash_build\Release\dash.exe -c "echo Native Windows DASH execution verified"
+          build\Release\dash.exe -c "echo Native Windows DASH execution verified"
 
       - name: Install NSIS
         shell: pwsh

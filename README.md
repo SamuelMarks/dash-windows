@@ -17,7 +17,7 @@ This project's mission is to provide true native Windows binaries (`dash.exe`) t
 All POSIX system calls, process spawning, file descriptors, terminal handling, and signals are backed directly by the modular **[auto-win-msvc](https://github.com/SamuelMarks/auto-win-msvc)** compatibility layer.
 
 By decoupling the Windows compatibility layer from the shell implementation itself, we ensure:
-- **Pristine Maintainability:** Minimal invasive changes to upstream C code. All POSIX headers map directly to native Win32 APIs.
+- **Zero-Patch Maintainability:** Upstream `dash` stays 100% unmodified; `cdd-c-transform` lowers GNU/BSD C constructs out-of-tree while POSIX headers map directly to native Win32 APIs.
 - **High Performance:** Lightweight, native Windows execution with fast startup and low overhead.
 - **Zero Namespace Pollution:** Clean separation without `<windows.h>` namespace pollution or binary bloat.
 
@@ -62,7 +62,7 @@ To build DASH for Windows from source using Visual Studio / MSVC:
 
 3. Test the built shell:
    ```cmd
-   build\\dash_build\\Release\\dash.exe -c "echo Hello from native DASH on Windows!"
+   build\\Release\\dash.exe -c "echo Hello from native DASH on Windows!"
    ```
 
 ---

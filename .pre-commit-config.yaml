@@ -18,6 +18,7 @@ repos:
 
       # Basic file and syntax sanity checks
       - id: check-yaml
+      - id: check-toml
       - id: check-added-large-files
       - id: check-case-conflict
       - id: check-merge-conflict
@@ -31,11 +32,79 @@ repos:
       - id: forbid-patch-diff-files
         name: Prohibit *.patch and *.diff files
         language: fail
-        entry: Patch/diff files are prohibited; use out-of-tree cdd-c-transform and GenerateDashHeaders.cmake
+        entry: Patch/diff files are prohibited; delegate lowering to auto-win-msvc and cdd-c
         files: '(?i)\.(patch|diff)$'
 
       - id: forbid-git-apply-and-patch-command
         name: Prohibit git apply and PATCH_COMMAND
         language: pygrep
-        entry: '(git\s+apply|PATCH_COMMAND)'
-        exclude: '^\.pre-commit-config\.yaml$'
+        entry: '\b(git\s+apply|PATCH_COMMAND)\b'
+        exclude: '^(\.pre-commit-config\.yaml|scripts/(test_)?verify_dash_windows\.py)$'
+
+      - id: forbid-cmake-string-file-replace
+        name: Prohibit CMake string(REPLACE/REGEX/CONFIGURE) and file(WRITE/APPEND/READ)
+        language: pygrep
+        entry: '(?i)(string\s*\(\s*(REGEX|REPLACE|CONFIGURE)|file\s*\(\s*(WRITE|APPEND|READ))'
+        files: '(^CMakeLists\.txt$|\.cmake$)'
+
+      - id: forbid-python-string-replace
+        name: Prohibit Python .replace() and re.sub() string replacement code
+        language: pygrep
+        entry: '(?:\.replace\s*\(|\bre\.subn?\s*\()'
+        files: '\.py$'
+
+      - id: forbid-c-headers-and-sources
+        name: Prohibit unauthorized .c and .h files in dash-windows
+        language: fail
+        entry: Direct .c/.h edits or additions are prohibited; polyfill via ../auto-win-msvc
+        files: '(?i)\.(c|h|h\.in)$'
+        exclude: '^tests/(dash_test_harness\.h|dash_test_main\.c)$'
+
+      - id: cmake-tables-unit-tests
+        name: CMake unit tests for DashErrors.cmake and GenerateDashTables.cmake
+        entry: cmake -P cmake/TestDashTables.cmake
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: python-ruff-check
+        name: Ruff lint, typing, and docstring check on Python scripts
+        entry: ruff check scripts
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: python-ruff-format
+        name: Ruff formatting check on Python scripts
+        entry: ruff format --check scripts
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: python-mypy-strict
+        name: Mypy strict static typing check on Python scripts
+        entry: mypy --strict scripts
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: python-interrogate-docstrings
+        name: Interrogate 100% docstring coverage on Python scripts
+        entry: interrogate --fail-under=100 -vv scripts
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: python-pytest-coverage
+        name: Pytest 100% function, line, and branch coverage on Python scripts
+        entry: pytest --cov=scripts --cov-branch --cov-report=term-missing --cov-fail-under=100
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: verify-dash-windows-invariants
+        name: Audit dash-windows zero-patch, CMake delegation, CI, and doc coverage invariants
+        entry: python3 -m scripts.verify_dash_windows
+        language: system
+        pass_filenames: false
+        always_run: true

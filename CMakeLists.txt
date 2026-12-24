@@ -8,20 +8,21 @@ Out-of-tree CMake build system for native Windows (MSVC / MSVC-Wine), DOS
 Architecture
 ^^^^^^^^^^^^
 
-1. **Zero Upstream Modification**: Upstream ``${DASH_SOURCE_DIR}`` is read-only.
-   No patch files, patch-tool invocations, or in-tree ``CMakeLists.txt``
-   files are ever written to ``${DASH_SOURCE_DIR}``.
-2. **Out-of-Tree Host Bootstrap**: ``cmake/GenerateDashHeaders.cmake`` compiles
-   DASH's host code generators (``mknodes``, ``mksyntax``, ``mksignames``,
-   ``mkinit``) inside ``${CMAKE_BINARY_DIR}/dash_host_tools`` using the native
-   host C compiler and emits ``config.h`` plus all generated tables/sources
-   strictly under ``${CMAKE_BINARY_DIR}/dash_generated``.
-3. **AST/CST Source Lowering**: ``auto_win_msvc_transform_sources`` (from
-   ``auto-win-msvc``) invokes ``cdd-c-transform`` out-of-tree to lower GNU C
-   statement expressions, Elvis ``?:`` operators, VLAs, attributes, and C99/BSD
-   constructs into ``${CMAKE_BINARY_DIR}/src_gen``.
-4. **POSIX Runtime Layer**: Links ``auto-win-msvc`` for Win32-backed POSIX
-   process, signal, terminal, directory, resource, and string APIs.
+1. **Zero Upstream Modification & Zero Patching**: Upstream ``${DASH_SOURCE_DIR}``
+   is read-only. No patch/diff files, no external patch-tool invocations,
+   no CMake string/file replacement commands, and no in-tree
+   ``CMakeLists.txt`` files are ever used.
+2. **Out-of-Tree Host Bootstrap**: ``cmake/GenerateDashHeaders.cmake`` invokes
+   ``cmake/GenerateDashTables.cmake`` to emit declarative ``configure.ac`` /
+   ``mktokens`` / ``mkbuiltins`` tables and compiles DASH's host code generators
+   (``mknodes``, ``mksyntax``, ``mksignames``, ``mkinit``) inside
+   ``${CMAKE_BINARY_DIR}/dash_host_tools``.
+3. **Delegated CST Source Lowering**: ``auto_win_msvc_transform_sources`` (from
+   ``auto-win-msvc``) invokes ``cdd-c-transform`` out-of-tree to lower GNU C,
+   C99, BSD, and POSIX shell constructs into ``${CMAKE_BINARY_DIR}/src_gen``.
+4. **POSIX Runtime Layer**: Force-includes ``auto-win-msvc-configure.h`` and
+   links ``auto-win-msvc`` for Win32/DOS-backed POSIX process, signal, terminal,
+   directory, resource, and string APIs.
 #]=======================================================================]
 
 cmake_minimum_required(VERSION 3.24)
@@ -41,6 +42,9 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 endif()
+if((CMAKE_SYSTEM_NAME STREQUAL "Windows" OR NOT CMAKE_HOST_WIN32) AND NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
+endif()
 
 project(dash-windows VERSION 0.5.13.5 LANGUAGES C)
 
@@ -52,26 +56,14 @@ else()
 endif()
 
 set(DASH_VERSION "0.5.13.5")
-set(AUTO_WIN_MSVC_CERTIFIED_TAG "7c663269c7d511fc4a0f3e33bd6a20d6fde66a55")
+set(AUTO_WIN_MSVC_GIT_TAG "master")
 
 # Configure Embedded debug info & non-incremental linking under MSVC-Wine cross-compilation
-if(MSVC AND (CMAKE_MSVC_DEBUG_INFORMATION_FORMAT STREQUAL "Embedded" OR CMAKE_CROSSCOMPILING OR NOT CMAKE_HOST_WIN32))
-    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "Embedded")
-    string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-    string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
-    string(REPLACE "/Fd<TARGET_COMPILE_PDB>" "" CMAKE_C_COMPILE_OBJECT "${CMAKE_C_COMPILE_OBJECT}")
-    string(REPLACE "/FS" "" CMAKE_C_COMPILE_OBJECT "${CMAKE_C_COMPILE_OBJECT}")
-    if(CMAKE_CROSSCOMPILING OR NOT CMAKE_HOST_WIN32)
-        set(CMAKE_INCLUDE_SYSTEM_FLAG_C "-I")
-        set(CMAKE_C_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
-        set(CMAKE_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /MANIFEST:NO /INCREMENTAL:NO")
-        set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /MANIFEST:NO /INCREMENTAL:NO")
-        string(REPLACE "/INCREMENTAL:NO" "/INCREMENTAL" CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG}")
-        string(REPLACE "/INCREMENTAL" "/INCREMENTAL:NO" CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG}")
-        string(REPLACE "/INCREMENTAL:NO" "/INCREMENTAL" CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG}")
-        string(REPLACE "/INCREMENTAL" "/INCREMENTAL:NO" CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG}")
-    endif()
+if(MSVC AND (CMAKE_CROSSCOMPILING OR NOT CMAKE_HOST_WIN32))
+    set(CMAKE_INCLUDE_SYSTEM_FLAG_C "-I")
+    set(CMAKE_C_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
+    set(CMAKE_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
+    add_link_options(/MANIFEST:NO /INCREMENTAL:NO)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -107,17 +99,24 @@ endif()
 # 2. Resolve auto-win-msvc & Include AutoWinMsvcTransform.cmake
 # ---------------------------------------------------------------------------
 if(NOT TARGET auto-win-msvc)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../auto-win-msvc/CMakeLists.txt")
+    set(_default_awm_dir "")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/auto-win-msvc/CMakeLists.txt")
+        set(_default_awm_dir "${CMAKE_CURRENT_SOURCE_DIR}/auto-win-msvc")
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../auto-win-msvc/CMakeLists.txt")
+        set(_default_awm_dir "${CMAKE_CURRENT_SOURCE_DIR}/../auto-win-msvc")
+    endif()
+    if(NOT "${_default_awm_dir}" STREQUAL "")
+        get_filename_component(_default_awm_dir "${_default_awm_dir}" ABSOLUTE)
         if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_AUTO_WIN_MSVC)
             set(FETCHCONTENT_SOURCE_DIR_AUTO_WIN_MSVC
-                "${CMAKE_CURRENT_SOURCE_DIR}/../auto-win-msvc"
-                CACHE PATH "Local sibling auto-win-msvc checkout"
+                "${_default_awm_dir}"
+                CACHE PATH "Local auto-win-msvc checkout"
             )
         endif()
         if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_AUTO-WIN-MSVC)
             set(FETCHCONTENT_SOURCE_DIR_AUTO-WIN-MSVC
-                "${CMAKE_CURRENT_SOURCE_DIR}/../auto-win-msvc"
-                CACHE PATH "Local sibling auto-win-msvc checkout"
+                "${_default_awm_dir}"
+                CACHE PATH "Local auto-win-msvc checkout"
             )
         endif()
     endif()
@@ -130,7 +129,8 @@ if(NOT TARGET auto-win-msvc)
     FetchContent_Declare(
         auto_win_msvc
         GIT_REPOSITORY https://github.com/SamuelMarks/auto-win-msvc.git
-        GIT_TAG ${AUTO_WIN_MSVC_CERTIFIED_TAG}
+        GIT_TAG ${AUTO_WIN_MSVC_GIT_TAG}
+        EXCLUDE_FROM_ALL
     )
     FetchContent_MakeAvailable(auto_win_msvc)
 endif()
@@ -194,7 +194,7 @@ dash_windows_generate_headers(
 )
 
 # ---------------------------------------------------------------------------
-# 4. Out-of-Tree cdd-c-transform Lowering
+# 4. Out-of-Tree cdd-c-transform Lowering (Delegated to auto-win-msvc)
 # ---------------------------------------------------------------------------
 auto_win_msvc_transform_sources(
     SOURCES
@@ -260,6 +260,7 @@ target_include_directories(dash BEFORE PRIVATE
 if(MSVC)
     target_compile_options(dash PRIVATE
         "/FI${DASH_GENERATED_DIR}/config.h"
+        /FIauto-win-msvc-configure.h
         /W4
         /WX
     )
@@ -270,13 +271,19 @@ if(MSVC)
 elseif(CMAKE_C_COMPILER_ID MATCHES "Watcom")
     target_compile_options(dash PRIVATE
         "-fi=${DASH_GENERATED_DIR}/config.h"
+        -fi=auto-win-msvc-configure.h
         -w4
         -wx
         -we
     )
 else()
+    target_include_directories(dash PRIVATE
+        "${auto_win_msvc_SOURCE_DIR}/include"
+        "${auto_win_msvc_SOURCE_DIR}/posix-strings/include"
+    )
     target_compile_options(dash PRIVATE
-        -include "${DASH_GENERATED_DIR}/config.h"
+        "SHELL:-include ${DASH_GENERATED_DIR}/config.h"
+        "SHELL:-include auto-win-msvc-configure.h"
     )
 endif()
 
@@ -302,6 +309,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-APACHE")
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT" DESTINATION .)
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-CC0")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-CC0" DESTINATION .)
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/CPackConfig.cmake")
@@ -343,6 +353,11 @@ if(BUILD_TESTING)
         COMMAND "${CMAKE_COMMAND}"
             "-DDASH_SOURCE_DIR=${DASH_SOURCE_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestUpstreamImmutability.cmake"
+    )
+    add_test(
+        NAME test_dash_cmake_tables
+        COMMAND "${CMAKE_COMMAND}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/TestDashTables.cmake"
     )
     add_test(
         NAME test_dash_basic_cli

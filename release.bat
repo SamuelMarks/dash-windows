@@ -41,7 +41,9 @@ if errorlevel 1 exit /b 1
 echo Packaging with CPack...
 cd %BUILD_DIR%
 cpack -C Release -G ZIP
+if errorlevel 1 exit /b 1
 cpack -C Release -G NSIS
+if errorlevel 1 exit /b 1
 cd ..
 
 echo Build and packaging complete!

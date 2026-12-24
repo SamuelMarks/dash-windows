@@ -1,3 +1,12 @@
+#[=======================================================================[.rst:
+CPackConfig
+-----------
+
+Binary distribution packaging configuration for ``dash-windows`` generating
+Windows ``ZIP`` archives and ``NSIS`` installers containing only the ``dash``
+runtime and project license/documentation files.
+#]=======================================================================]
+
 # CPack configuration for DASH Shell Windows
 set(CPACK_PACKAGE_NAME "DASH")
 set(CPACK_PACKAGE_VENDOR "DASH")

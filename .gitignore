@@ -3,7 +3,7 @@ auto-win-msvc/
 dash/
 
 # Build and Output Directories
-build*/
+build*
 _CPack_Packages/
 *.msi
 *.zip
@@ -12,10 +12,14 @@ _CPack_Packages/
 test_output.txt
 malloc_log.txt
 .coverage
+.coverage.*
 
 # Python
 __pycache__/
 *.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 
 # IDEs and Editors
 .vscode/
